@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createMockDebateResult } from "@/lib/agents/mock-debate";
 import { orchestrateDebate } from "@/lib/agents/orchestrator";
 import type { DebateMessage, DebateMode } from "@/lib/agents/types";
 
@@ -89,17 +90,11 @@ function newestUserQuestion(messages: DebateMessage[]) {
     ?.content.trim();
 }
 
-export async function POST(request: Request) {
-  if (!process.env.OPENROUTER_API_KEY) {
-    return NextResponse.json(
-      {
-        error:
-          "Missing OPENROUTER_API_KEY. Add it to .env.local and restart the dev server."
-      },
-      { status: 500 }
-    );
-  }
+function isMockDebateMode() {
+  return process.env.AGENTAI_MOCK_DEBATE === "true";
+}
 
+export async function POST(request: Request) {
   let body: DebateRequest;
 
   try {
@@ -148,6 +143,19 @@ export async function POST(request: Request) {
     );
   }
 
+  const mode = isDebateMode(body.mode) ? body.mode : "truth";
+  const mockDebateMode = isMockDebateMode();
+
+  if (!mockDebateMode && !process.env.OPENROUTER_API_KEY) {
+    return NextResponse.json(
+      {
+        error:
+          "Missing OPENROUTER_API_KEY. Add it to .env.local and restart the dev server, or set AGENTAI_MOCK_DEBATE=true for local mock responses."
+      },
+      { status: 500 }
+    );
+  }
+
   const retryAfterSeconds = rateLimitError(clientIp(request), 2);
 
   if (retryAfterSeconds) {
@@ -160,11 +168,21 @@ export async function POST(request: Request) {
     );
   }
 
+  if (mockDebateMode) {
+    return NextResponse.json({
+      debate: createMockDebateResult({
+        messages,
+        question,
+        mode
+      })
+    });
+  }
+
   try {
     const result = await orchestrateDebate({
       messages,
       question,
-      mode: isDebateMode(body.mode) ? body.mode : "truth",
+      mode,
       models: Array.isArray(body.models)
         ? body.models.filter((model): model is string => typeof model === "string")
         : undefined,

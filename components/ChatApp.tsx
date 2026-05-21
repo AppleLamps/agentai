@@ -53,7 +53,21 @@ type ApiError = {
   status?: number;
 };
 
-type RequestMode = "standard" | "extended";
+type DebateDepth = "quick" | "full";
+type DebateMode =
+  | "truth"
+  | "strategy"
+  | "policy"
+  | "devils_advocate"
+  | "consensus";
+
+const DEBATE_MODE_OPTIONS: Array<{ value: DebateMode; label: string }> = [
+  { value: "truth", label: "Truth" },
+  { value: "strategy", label: "Strategy" },
+  { value: "policy", label: "Policy" },
+  { value: "devils_advocate", label: "Devils advocate" },
+  { value: "consensus", label: "Consensus" }
+];
 
 type ClientToolCallRecord = {
   id: string;
@@ -239,9 +253,9 @@ function sortConversations(conversations: Conversation[]) {
   );
 }
 
-function clientRequestBudget(responseMode: RequestMode) {
+function clientRequestBudget(debateDepth: DebateDepth) {
   const outputTokens =
-    responseMode === "extended"
+    debateDepth === "full"
       ? EXTENDED_MAX_OUTPUT_TOKENS
       : STANDARD_MAX_OUTPUT_TOKENS;
   return (
@@ -250,8 +264,8 @@ function clientRequestBudget(responseMode: RequestMode) {
   );
 }
 
-function trimMessagesForRequest(messages: Message[], responseMode: RequestMode) {
-  const budget = clientRequestBudget(responseMode);
+function trimMessagesForRequest(messages: Message[], debateDepth: DebateDepth) {
+  const budget = clientRequestBudget(debateDepth);
   const selected: Message[] = [];
   let usedCharacters = 0;
 
@@ -471,7 +485,8 @@ export default function ChatApp() {
   const [input, setInput] = useState("");
   const [pendingImages, setPendingImages] = useState<ImageAttachment[]>([]);
   const [pendingPdfs, setPendingPdfs] = useState<PdfAttachment[]>([]);
-  const [requestMode, setRequestMode] = useState<RequestMode>("standard");
+  const [debateDepth, setDebateDepth] = useState<DebateDepth>("quick");
+  const [debateMode, setDebateMode] = useState<DebateMode>("truth");
   const [allowWebSearch, setAllowWebSearch] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -743,7 +758,7 @@ export default function ChatApp() {
     try {
       const trimmedRequest = trimMessagesForRequest(
         optimisticMessages,
-        requestMode
+        debateDepth
       );
       const apiMessages = trimmedRequest.messages.map((message) => ({
         role: message.role,
@@ -774,8 +789,8 @@ export default function ChatApp() {
         body: JSON.stringify({
           messages: apiMessages,
           question: messageContent,
-          mode: "truth",
-          maxRounds: requestMode === "extended" ? 5 : 5,
+          mode: debateMode,
+          maxRounds: debateDepth === "full" ? 5 : 2,
           allowWebSearch
         })
       });
@@ -1227,7 +1242,8 @@ export default function ChatApp() {
               isSending={isSending}
               isReadingFiles={isReadingFiles}
               isListening={isListening}
-              requestMode={requestMode}
+              debateDepth={debateDepth}
+              debateMode={debateMode}
               allowWebSearch={allowWebSearch}
               note={composerNote}
               onAttachClick={() => fileInputRef.current?.click()}
@@ -1235,11 +1251,12 @@ export default function ChatApp() {
               onRemoveImage={removePendingImage}
               onRemovePdf={removePendingPdf}
               onToggleVoice={toggleVoiceInput}
-              onToggleRequestMode={() =>
-                setRequestMode((current) =>
-                  current === "extended" ? "standard" : "extended"
+              onToggleDebateDepth={() =>
+                setDebateDepth((current) =>
+                  current === "full" ? "quick" : "full"
                 )
               }
+              onChangeDebateMode={setDebateMode}
               onToggleWebSearch={() => setAllowWebSearch((current) => !current)}
               inputRef={inputRef}
             />
@@ -1907,7 +1924,8 @@ function Composer({
   isSending,
   isReadingFiles,
   isListening,
-  requestMode,
+  debateDepth,
+  debateMode,
   allowWebSearch,
   note,
   onAttachClick,
@@ -1915,8 +1933,9 @@ function Composer({
   onRemoveImage,
   onRemovePdf,
   onToggleVoice,
-  onToggleRequestMode,
+  onToggleDebateDepth,
   onToggleWebSearch,
+  onChangeDebateMode,
   inputRef
 }: {
   value: string;
@@ -1929,7 +1948,8 @@ function Composer({
   isSending: boolean;
   isReadingFiles: boolean;
   isListening: boolean;
-  requestMode: RequestMode;
+  debateDepth: DebateDepth;
+  debateMode: DebateMode;
   allowWebSearch: boolean;
   note: string | null;
   onAttachClick: () => void;
@@ -1937,8 +1957,9 @@ function Composer({
   onRemoveImage: (id: string) => void;
   onRemovePdf: (id: string) => void;
   onToggleVoice: () => void;
-  onToggleRequestMode: () => void;
+  onToggleDebateDepth: () => void;
   onToggleWebSearch: () => void;
+  onChangeDebateMode: (mode: DebateMode) => void;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
 }) {
   return (
@@ -1992,6 +2013,12 @@ function Composer({
             ))}
           </div>
         ) : null}
+        {images.length > 0 || pdfs.length > 0 ? (
+          <p className="px-4 pb-1 text-xs leading-5 text-[#8a8a8a]">
+            Debate mode currently uses text content only. Image and PDF analysis
+            is not active yet.
+          </p>
+        ) : null}
         <textarea
           ref={inputRef}
           value={value}
@@ -2025,16 +2052,35 @@ function Composer({
             </button>
             <button
               type="button"
-              onClick={onToggleRequestMode}
+              onClick={onToggleDebateDepth}
               className={`rounded-full px-3 py-1.5 text-xs font-medium transition focus:outline-none focus:ring-2 focus:ring-[#d9d9d9] ${
-                requestMode === "extended"
+                debateDepth === "full"
                   ? "bg-[#0d0d0d] text-white hover:bg-[#303030]"
                   : "text-[#6f6f6f] hover:bg-[#f1f1f1]"
               }`}
-              title="Toggle full debate depth"
+              title="Toggle quick or full debate depth"
             >
-              Full debate
+              {debateDepth === "full" ? "Full debate" : "Quick debate"}
             </button>
+            <label className="sr-only" htmlFor="debate-mode">
+              Debate mode
+            </label>
+            <select
+              id="debate-mode"
+              value={debateMode}
+              onChange={(event) =>
+                onChangeDebateMode(event.target.value as DebateMode)
+              }
+              disabled={isSending}
+              className="h-8 rounded-full border border-transparent bg-transparent px-3 text-xs font-medium text-[#6f6f6f] outline-none transition hover:bg-[#f1f1f1] focus:border-[#d9d9d9] focus:ring-2 focus:ring-[#d9d9d9]"
+              title="Choose debate mode"
+            >
+              {DEBATE_MODE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
             <button
               type="button"
               onClick={onToggleWebSearch}

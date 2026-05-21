@@ -121,12 +121,19 @@ Required:
 OPENROUTER_API_KEY=sk-or-v1-your-key-here
 ```
 
+For local UI testing without an OpenRouter key:
+
+```bash
+AGENTAI_MOCK_DEBATE=true
+```
+
 Optional:
 
 ```bash
 OPENROUTER_SITE_URL=http://localhost:3000
 OPENROUTER_APP_TITLE=AgentAI
 OPENROUTER_CACHE_TTL_SECONDS=300
+AGENTAI_MOCK_DEBATE=false
 OPENROUTER_WEB_SEARCH_MODEL=openai/gpt-5.4-nano
 OPENROUTER_WEB_SEARCH_ENGINE=auto
 OPENROUTER_WEB_SEARCH_MAX_RESULTS=5
@@ -192,6 +199,8 @@ The project pins Node to `20.x` in `package.json`.
 
 - `/api/debate` returns a single JSON response. It does not stream progress yet.
 - Progress text in the UI is client-side staged status while the request runs.
+- `AGENTAI_MOCK_DEBATE=true` returns local test data and makes that visible in
+  the answer.
 - `web_search` uses OpenRouter server tools and may incur OpenRouter web search costs.
 - `fetch_url` and `source_summarizer` are still stubs.
 - Image and PDF attachment UI is preserved, but the debate route currently uses

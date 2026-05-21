@@ -69,20 +69,20 @@ async function callJsonAgent<T>({
   user: string;
   maxTokens?: number;
 }) {
-  try {
-    const response = await createOpenRouterChatCompletion({
-      model,
-      temperature,
-      maxTokens,
-      responseFormat: "json_object",
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: user }
-      ]
-    });
+  const response = await createOpenRouterChatCompletion({
+    model,
+    temperature,
+    maxTokens,
+    responseFormat: "json_object",
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: user }
+    ]
+  });
 
+  try {
     return parseJsonObject<T>(response.content);
-  } catch (firstError) {
+  } catch (parseError) {
     const repair = await createOpenRouterChatCompletion({
       model,
       temperature: 0,
@@ -95,9 +95,9 @@ async function callJsonAgent<T>({
         },
         {
           role: "user",
-          content: `Agent ${agentId} failed to produce valid JSON. Error: ${
-            firstError instanceof Error ? firstError.message : "Unknown error"
-          }\n\nRequested task:\n${user}`
+          content: `Agent ${agentId} returned content that could not be parsed as JSON. Error: ${
+            parseError instanceof Error ? parseError.message : "Unknown error"
+          }\n\nOriginal content:\n${response.content}\n\nRequested task:\n${user}`
         }
       ]
     });
