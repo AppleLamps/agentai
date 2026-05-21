@@ -21,9 +21,7 @@ type OpenRouterResponse = {
       annotations?: unknown[];
     };
   }>;
-  error?: {
-    message?: string;
-  };
+  error?: unknown;
 };
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
@@ -42,6 +40,30 @@ export function openRouterErrorMessage(status: number, fallback?: string) {
     return "OpenRouter is having trouble right now. Please retry in a moment.";
   }
   return fallback || "The OpenRouter request failed.";
+}
+
+function openRouterErrorDetail(error: unknown) {
+  if (typeof error === "string") return error;
+
+  if (error && typeof error === "object") {
+    const candidate = error as {
+      message?: unknown;
+      error?: unknown;
+      detail?: unknown;
+    };
+
+    if (typeof candidate.message === "string") return candidate.message;
+    if (typeof candidate.error === "string") return candidate.error;
+    if (typeof candidate.detail === "string") return candidate.detail;
+
+    try {
+      return JSON.stringify(error);
+    } catch {
+      return undefined;
+    }
+  }
+
+  return undefined;
 }
 
 function attributionHeaders() {
@@ -94,7 +116,9 @@ export async function createOpenRouterChatCompletion(
   const data = (await response.json().catch(() => ({}))) as OpenRouterResponse;
 
   if (!response.ok) {
-    throw new Error(openRouterErrorMessage(response.status, data.error?.message));
+    throw new Error(
+      openRouterErrorMessage(response.status, openRouterErrorDetail(data.error))
+    );
   }
 
   const content = data.choices?.[0]?.message?.content?.trim();

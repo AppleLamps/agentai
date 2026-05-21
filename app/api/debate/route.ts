@@ -94,6 +94,31 @@ function isMockDebateMode() {
   return process.env.AGENTAI_MOCK_DEBATE === "true";
 }
 
+function readableError(value: unknown) {
+  if (value instanceof Error) return value.message;
+  if (typeof value === "string") return value;
+
+  if (value && typeof value === "object") {
+    const candidate = value as {
+      message?: unknown;
+      error?: unknown;
+      detail?: unknown;
+    };
+
+    if (typeof candidate.message === "string") return candidate.message;
+    if (typeof candidate.error === "string") return candidate.error;
+    if (typeof candidate.detail === "string") return candidate.detail;
+
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return "The debate request failed with an unreadable error object.";
+    }
+  }
+
+  return "The debate request failed.";
+}
+
 export async function POST(request: Request) {
   let body: DebateRequest;
 
@@ -194,10 +219,7 @@ export async function POST(request: Request) {
   } catch (caught) {
     return NextResponse.json(
       {
-        error:
-          caught instanceof Error
-            ? caught.message
-            : "The debate request failed."
+        error: readableError(caught)
       },
       { status: 502 }
     );

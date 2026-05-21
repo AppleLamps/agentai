@@ -49,7 +49,7 @@ type Conversation = {
 };
 
 type ApiError = {
-  error: string;
+  error: unknown;
   status?: number;
 };
 
@@ -350,6 +350,31 @@ function formatDebateContent(debate: ClientDebateResult) {
     `## What The Agents Disagreed About\n\n${disagreements}`,
     `## Evidence Used\n\n${evidence}`
   ].join("\n\n");
+}
+
+function readableError(value: unknown) {
+  if (typeof value === "string") return value;
+
+  if (value && typeof value === "object") {
+    const candidate = value as {
+      message?: unknown;
+      error?: unknown;
+      detail?: unknown;
+      status?: unknown;
+    };
+
+    if (typeof candidate.message === "string") return candidate.message;
+    if (typeof candidate.error === "string") return candidate.error;
+    if (typeof candidate.detail === "string") return candidate.detail;
+
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return "The request failed with an unreadable error object.";
+    }
+  }
+
+  return "The request failed. Please try again.";
 }
 
 async function copyText(text: string) {
@@ -804,7 +829,7 @@ export default function ChatApp() {
       if (!response.ok || "error" in data) {
         const message =
           "error" in data
-            ? data.error
+            ? readableError(data.error)
             : "The request failed. Please try again.";
         throw new Error(message);
       }
